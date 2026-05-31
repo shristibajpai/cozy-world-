@@ -23,6 +23,7 @@ export default function HomePage() {
         action={
           <div className="flex items-center gap-2">
             <CoinBadge />
+            <Link href="/search" className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-surface-alt)] text-lg">🔍</Link>
             <Link href="/notifications" className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-surface-alt)] text-lg">🔔</Link>
             <Link href="/settings" className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-surface-alt)] text-lg">⚙️</Link>
           </div>

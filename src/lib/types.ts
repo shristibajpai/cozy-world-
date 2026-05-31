@@ -30,7 +30,7 @@ export type GameId =
   | "puzzle" | "memory" | "match3" | "arcade" | "dressup" | "farm-pet";
 
 export type NotificationType =
-  | "like" | "comment" | "friend-request" | "message" | "study-invite"
+  | "like" | "comment" | "friend-request" | "follow" | "follow-request" | "message" | "study-invite"
   | "game-invite" | "achievement" | "reward" | "call";
 
 // ─── User & Auth ──────────────────────────────────────────────────
@@ -49,6 +49,49 @@ export interface UserProfile {
   joinedAt: string;
   streak: number;
   lastActiveDate: string;
+  // Follow system
+  followerCount: number;
+  followingCount: number;
+}
+
+export interface Follow {
+  id: string;
+  followerId: string;  // who is following
+  followingId: string; // who is being followed
+  createdAt: string;
+}
+
+export interface FollowRequest {
+  id: string;
+  fromId: string;
+  toId: string;
+  status: "pending" | "accepted" | "rejected";
+  createdAt: string;
+}
+
+export interface Block {
+  id: string;
+  blockerId: string;
+  blockedId: string;
+  createdAt: string;
+}
+
+export interface Mute {
+  id: string;
+  muterId: string;
+  mutedId: string;
+  muteMessages: boolean;
+  mutePosts: boolean;
+  createdAt: string;
+}
+
+export interface MessageRequest {
+  id: string;
+  fromId: string;
+  toId: string;
+  chatId: string;
+  status: "pending" | "accepted" | "rejected";
+  createdAt: string;
 }
 
 export interface AuthSession {
@@ -251,6 +294,11 @@ export interface AppState {
   stories: Story[];
   chats: Chat[];
   friendRequests: FriendRequest[];
+  follows: Follow[];
+  followRequests: FollowRequest[];
+  blocks: Block[];
+  mutes: Mute[];
+  messageRequests: MessageRequest[];
   studyRooms: StudyRoom[];
   gameRooms: GameRoom[];
   notifications: AppNotification[];

@@ -9,7 +9,22 @@ export function loadState(): AppState {
   try {
     const raw = localStorage.getItem(APP_KEY);
     if (!raw) return seedState;
-    return { ...seedState, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    return {
+      ...seedState,
+      ...parsed,
+      // Ensure new fields exist for existing stored states
+      follows: parsed.follows ?? seedState.follows,
+      followRequests: parsed.followRequests ?? [],
+      blocks: parsed.blocks ?? [],
+      mutes: parsed.mutes ?? [],
+      messageRequests: parsed.messageRequests ?? [],
+      users: (parsed.users ?? seedState.users).map((u: AppState["users"][0]) => ({
+        ...u,
+        followerCount: u.followerCount ?? 0,
+        followingCount: u.followingCount ?? 0,
+      })),
+    };
   } catch {
     return seedState;
   }

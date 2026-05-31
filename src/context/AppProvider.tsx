@@ -6,9 +6,10 @@ import {
 import { generateCode, generateId, loadState, saveState } from "@/lib/storage";
 import { coinsForAction } from "@/lib/rewards";
 import type {
-  AppNotification, AppState, Chat, ChatFile, ChatMessage, Comment,
-  FriendRequest, GameRoom, Post, PrivacyLevel, PrivacySettings, ReactionEmoji,
-  Story, StudyRoom, ThemeId,
+  AppNotification, AppState, Block, Chat, ChatFile, ChatMessage, Comment,
+  Follow, FollowRequest, FriendRequest, GameRoom, MessageRequest, Mute,
+  Post, PrivacyLevel, PrivacySettings, ReactionEmoji,
+  Story, StudyRoom, ThemeId, UserProfile,
 } from "@/lib/types";
 
 interface AppContextValue {
@@ -29,6 +30,30 @@ interface AppContextValue {
   toggleSelectedFriend: (userId: string) => void;
   sendFriendRequest: (toId: string) => void;
   respondFriendRequest: (id: string, accept: boolean) => void;
+  // Follow system
+  followUser: (userId: string) => void;
+  unfollowUser: (userId: string) => void;
+  respondFollowRequest: (id: string, accept: boolean) => void;
+  isFollowing: (userId: string) => boolean;
+  isFollowedBy: (userId: string) => boolean;
+  getFollowers: (userId: string) => UserProfile[];
+  getFollowing: (userId: string) => UserProfile[];
+  getPendingFollowRequests: () => FollowRequest[];
+  // Block & Mute
+  blockUser: (userId: string) => void;
+  unblockUser: (userId: string) => void;
+  muteUser: (userId: string, muteMessages?: boolean, mutePosts?: boolean) => void;
+  unmuteUser: (userId: string) => void;
+  isBlocked: (userId: string) => boolean;
+  isMuted: (userId: string) => boolean;
+  // Message requests
+  sendMessageRequest: (toId: string) => string;
+  respondMessageRequest: (id: string, accept: boolean) => void;
+  getPendingMessageRequests: () => MessageRequest[];
+  canMessageUser: (userId: string) => boolean;
+  // Search
+  searchUsers: (query: string) => UserProfile[];
+  getSuggestions: () => UserProfile[];
   updatePrivacy: (settings: Partial<PrivacySettings>) => void;
   sendMessage: (chatId: string, msg: Omit<ChatMessage, "id" | "createdAt" | "reactions" | "readBy">) => void;
   addChatFile: (chatId: string, file: Omit<ChatFile, "id" | "uploadedAt" | "pinned" | "favorite">) => void;
@@ -233,6 +258,277 @@ export function AppProvider({ children }: { children: ReactNode }) {
       };
     });
   }, [persist]);
+
+  // ─── Follow System ────────────────────────────────────────────────
+  const followUser = useCallback((userId: string) => {
+    persist((p) => {
+      const target = p.users.find((u) => u.id === userId);
+      if (!target) return p;
+      // If target is private, send a follow request
+      if (target.isPrivate) {
+        const alreadyRequested = p.followRequests.some(
+          (r) => r.fromId === p.currentUserId && r.toId === userId && r.status === "pending"
+        );
+        if (alreadyRequested) return p;
+        const req: FollowRequest = {
+          id: generateId("freq"), fromId: p.currentUserId, toId: userId,
+          status: "pending", createdAt: new Date().toISOString(),
+        };
+        return {
+          ...p,
+          followRequests: [...p.followRequests, req],
+          notifications: [{
+            id: generateId("notif"), type: "follow-request" as const, title: "Follow Request",
+            body: `${p.users.find((u) => u.id === p.currentUserId)?.name} wants to follow you`,
+            fromUserId: p.currentUserId, link: "/followers", read: false,
+            createdAt: new Date().toISOString(),
+          }, ...p.notifications],
+        };
+      }
+      // Public account — follow directly
+      const alreadyFollowing = p.follows.some(
+        (f) => f.followerId === p.currentUserId && f.followingId === userId
+      );
+      if (alreadyFollowing) return p;
+      const follow: Follow = {
+        id: generateId("flw"), followerId: p.currentUserId, followingId: userId,
+        createdAt: new Date().toISOString(),
+      };
+      return {
+        ...p,
+        follows: [...p.follows, follow],
+        users: p.users.map((u) => {
+          if (u.id === p.currentUserId) return { ...u, followingCount: u.followingCount + 1 };
+          if (u.id === userId) return { ...u, followerCount: u.followerCount + 1 };
+          return u;
+        }),
+        notifications: [{
+          id: generateId("notif"), type: "follow" as const, title: "New Follower",
+          body: `${p.users.find((u) => u.id === p.currentUserId)?.name} started following you`,
+          fromUserId: p.currentUserId, link: `/profile/${p.currentUserId}`, read: false,
+          createdAt: new Date().toISOString(),
+        }, ...p.notifications],
+      };
+    });
+  }, [persist]);
+
+  const unfollowUser = useCallback((userId: string) => {
+    persist((p) => ({
+      ...p,
+      follows: p.follows.filter((f) => !(f.followerId === p.currentUserId && f.followingId === userId)),
+      users: p.users.map((u) => {
+        if (u.id === p.currentUserId) return { ...u, followingCount: Math.max(0, u.followingCount - 1) };
+        if (u.id === userId) return { ...u, followerCount: Math.max(0, u.followerCount - 1) };
+        return u;
+      }),
+    }));
+  }, [persist]);
+
+  const respondFollowRequest = useCallback((id: string, accept: boolean) => {
+    persist((p) => {
+      const req = p.followRequests.find((r) => r.id === id);
+      if (!req) return p;
+      const newFollows = accept ? [...p.follows, {
+        id: generateId("flw"), followerId: req.fromId, followingId: req.toId,
+        createdAt: new Date().toISOString(),
+      }] : p.follows;
+      return {
+        ...p,
+        followRequests: p.followRequests.map((r) => r.id === id ? { ...r, status: accept ? "accepted" : "rejected" } : r),
+        follows: newFollows,
+        users: accept ? p.users.map((u) => {
+          if (u.id === req.fromId) return { ...u, followingCount: u.followingCount + 1 };
+          if (u.id === req.toId) return { ...u, followerCount: u.followerCount + 1 };
+          return u;
+        }) : p.users,
+      };
+    });
+  }, [persist]);
+
+  const isFollowing = useCallback((userId: string) =>
+    state.follows.some((f) => f.followerId === state.currentUserId && f.followingId === userId),
+    [state.follows, state.currentUserId]
+  );
+
+  const isFollowedBy = useCallback((userId: string) =>
+    state.follows.some((f) => f.followerId === userId && f.followingId === state.currentUserId),
+    [state.follows, state.currentUserId]
+  );
+
+  const getFollowers = useCallback((userId: string) => {
+    const followerIds = state.follows.filter((f) => f.followingId === userId).map((f) => f.followerId);
+    return state.users.filter((u) => followerIds.includes(u.id));
+  }, [state.follows, state.users]);
+
+  const getFollowing = useCallback((userId: string) => {
+    const followingIds = state.follows.filter((f) => f.followerId === userId).map((f) => f.followingId);
+    return state.users.filter((u) => followingIds.includes(u.id));
+  }, [state.follows, state.users]);
+
+  const getPendingFollowRequests = useCallback(() =>
+    state.followRequests.filter((r) => r.toId === state.currentUserId && r.status === "pending"),
+    [state.followRequests, state.currentUserId]
+  );
+
+  // ─── Block & Mute ─────────────────────────────────────────────────
+  const blockUser = useCallback((userId: string) => {
+    persist((p) => {
+      const alreadyBlocked = p.blocks.some((b) => b.blockerId === p.currentUserId && b.blockedId === userId);
+      if (alreadyBlocked) return p;
+      return {
+        ...p,
+        blocks: [...p.blocks, {
+          id: generateId("blk"), blockerId: p.currentUserId, blockedId: userId,
+          createdAt: new Date().toISOString(),
+        }],
+        // Remove follows in both directions
+        follows: p.follows.filter(
+          (f) => !((f.followerId === p.currentUserId && f.followingId === userId) ||
+                   (f.followerId === userId && f.followingId === p.currentUserId))
+        ),
+      };
+    });
+  }, [persist]);
+
+  const unblockUser = useCallback((userId: string) => {
+    persist((p) => ({
+      ...p,
+      blocks: p.blocks.filter((b) => !(b.blockerId === p.currentUserId && b.blockedId === userId)),
+    }));
+  }, [persist]);
+
+  const muteUser = useCallback((userId: string, muteMessages = true, mutePosts = true) => {
+    persist((p) => {
+      const existing = p.mutes.find((m) => m.muterId === p.currentUserId && m.mutedId === userId);
+      if (existing) {
+        return {
+          ...p,
+          mutes: p.mutes.map((m) =>
+            m.muterId === p.currentUserId && m.mutedId === userId
+              ? { ...m, muteMessages, mutePosts } : m
+          ),
+        };
+      }
+      return {
+        ...p,
+        mutes: [...p.mutes, {
+          id: generateId("mute"), muterId: p.currentUserId, mutedId: userId,
+          muteMessages, mutePosts, createdAt: new Date().toISOString(),
+        }],
+      };
+    });
+  }, [persist]);
+
+  const unmuteUser = useCallback((userId: string) => {
+    persist((p) => ({
+      ...p,
+      mutes: p.mutes.filter((m) => !(m.muterId === p.currentUserId && m.mutedId === userId)),
+    }));
+  }, [persist]);
+
+  const isBlocked = useCallback((userId: string) =>
+    state.blocks.some(
+      (b) => (b.blockerId === state.currentUserId && b.blockedId === userId) ||
+             (b.blockerId === userId && b.blockedId === state.currentUserId)
+    ),
+    [state.blocks, state.currentUserId]
+  );
+
+  const isMuted = useCallback((userId: string) =>
+    state.mutes.some((m) => m.muterId === state.currentUserId && m.mutedId === userId),
+    [state.mutes, state.currentUserId]
+  );
+
+  // ─── Message Requests ─────────────────────────────────────────────
+  const canMessageUser = useCallback((userId: string) => {
+    const target = state.users.find((u) => u.id === userId);
+    if (!target) return false;
+    if (isBlocked(userId)) return false;
+    const allowDMs = state.privacy.allowDMsFrom;
+    const theyFollowMe = state.follows.some((f) => f.followerId === userId && f.followingId === state.currentUserId);
+    const iFollowThem = state.follows.some((f) => f.followerId === state.currentUserId && f.followingId === userId);
+    const mutual = theyFollowMe && iFollowThem;
+    if (allowDMs === "nobody") return false;
+    if (allowDMs === "close-friends") return target.isCloseFriend;
+    if (allowDMs === "friends") return mutual || target.isFriend;
+    return true;
+  }, [state.users, state.follows, state.privacy.allowDMsFrom, state.currentUserId, isBlocked]);
+
+  const sendMessageRequest = useCallback((toId: string): string => {
+    const chatId = generateId("chat");
+    persist((p) => {
+      const req: MessageRequest = {
+        id: generateId("mreq"), fromId: p.currentUserId, toId, chatId,
+        status: "pending", createdAt: new Date().toISOString(),
+      };
+      const chat: Chat = {
+        id: chatId, isGroup: false, participantIds: [p.currentUserId, toId],
+        messages: [], files: [], typingUserIds: [], lastReadAt: {}, pinnedMessageIds: [],
+      };
+      return {
+        ...p,
+        messageRequests: [...p.messageRequests, req],
+        chats: [...p.chats, chat],
+        notifications: [{
+          id: generateId("notif"), type: "message" as const, title: "Message Request",
+          body: `${p.users.find((u) => u.id === p.currentUserId)?.name} wants to message you`,
+          fromUserId: p.currentUserId, link: "/chat", read: false,
+          createdAt: new Date().toISOString(),
+        }, ...p.notifications],
+      };
+    });
+    return chatId;
+  }, [persist]);
+
+  const respondMessageRequest = useCallback((id: string, accept: boolean) => {
+    persist((p) => ({
+      ...p,
+      messageRequests: p.messageRequests.map((r) =>
+        r.id === id ? { ...r, status: accept ? "accepted" : "rejected" } : r
+      ),
+      chats: accept ? p.chats : p.chats.filter((c) => {
+        const req = p.messageRequests.find((r) => r.id === id);
+        return req ? c.id !== req.chatId : true;
+      }),
+    }));
+  }, [persist]);
+
+  const getPendingMessageRequests = useCallback(() =>
+    state.messageRequests.filter((r) => r.toId === state.currentUserId && r.status === "pending"),
+    [state.messageRequests, state.currentUserId]
+  );
+
+  // ─── Search ───────────────────────────────────────────────────────
+  const searchUsers = useCallback((query: string): UserProfile[] => {
+    if (!query.trim()) return [];
+    const q = query.toLowerCase().replace(/^@/, "");
+    return state.users.filter((u) => {
+      if (u.id === state.currentUserId) return false;
+      if (isBlocked(u.id)) return false;
+      if (u.isPrivate && state.privacy.hideFromSearch) return false;
+      return u.name.toLowerCase().includes(q) || u.handle.toLowerCase().includes(q);
+    });
+  }, [state.users, state.currentUserId, state.privacy.hideFromSearch, isBlocked]);
+
+  const getSuggestions = useCallback((): UserProfile[] => {
+    const myFollowingIds = state.follows
+      .filter((f) => f.followerId === state.currentUserId)
+      .map((f) => f.followingId);
+    // Friends of friends not yet followed
+    const friendsOfFriends = new Set<string>();
+    myFollowingIds.forEach((fid) => {
+      state.follows
+        .filter((f) => f.followerId === fid)
+        .forEach((f) => {
+          if (f.followingId !== state.currentUserId && !myFollowingIds.includes(f.followingId)) {
+            friendsOfFriends.add(f.followingId);
+          }
+        });
+    });
+    return state.users.filter(
+      (u) => friendsOfFriends.has(u.id) && !isBlocked(u.id)
+    ).slice(0, 5);
+  }, [state.follows, state.users, state.currentUserId, isBlocked]);
 
   const updatePrivacy = useCallback((settings: Partial<PrivacySettings>) => {
     persist((p) => ({ ...p, privacy: { ...p.privacy, ...settings } }));
@@ -464,6 +760,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     state, currentUser, getUser, visiblePosts, activeStories, unreadNotifications,
     toggleLike, addReaction, addComment, toggleBookmark, addPost, addStory, viewStory,
     toggleCloseFriend, toggleSelectedFriend, sendFriendRequest, respondFriendRequest,
+    followUser, unfollowUser, respondFollowRequest, isFollowing, isFollowedBy,
+    getFollowers, getFollowing, getPendingFollowRequests,
+    blockUser, unblockUser, muteUser, unmuteUser, isBlocked, isMuted,
+    sendMessageRequest, respondMessageRequest, getPendingMessageRequests, canMessageUser,
+    searchUsers, getSuggestions,
     updatePrivacy, sendMessage, addChatFile, togglePinFile, toggleFavoriteFile,
     setTyping, markChatRead, createGroupChat, getChatWith, chats: state.chats,
     createStudyRoom, joinStudyRoom, updateStudyRoom, addStudyGoal, toggleStudyGoal, addStudyNote,
@@ -473,6 +774,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     state, currentUser, getUser, visiblePosts, activeStories, unreadNotifications,
     toggleLike, addReaction, addComment, toggleBookmark, addPost, addStory, viewStory,
     toggleCloseFriend, toggleSelectedFriend, sendFriendRequest, respondFriendRequest,
+    followUser, unfollowUser, respondFollowRequest, isFollowing, isFollowedBy,
+    getFollowers, getFollowing, getPendingFollowRequests,
+    blockUser, unblockUser, muteUser, unmuteUser, isBlocked, isMuted,
+    sendMessageRequest, respondMessageRequest, getPendingMessageRequests, canMessageUser,
+    searchUsers, getSuggestions,
     updatePrivacy, sendMessage, addChatFile, togglePinFile, toggleFavoriteFile,
     setTyping, markChatRead, createGroupChat, getChatWith,
     createStudyRoom, joinStudyRoom, updateStudyRoom, addStudyGoal, toggleStudyGoal, addStudyNote,

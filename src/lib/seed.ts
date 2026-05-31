@@ -1,6 +1,6 @@
 import { ACHIEVEMENTS_SEED } from "./rewards";
-import type { AppState } from "./types";
-import { generateCode } from "./storage";
+import type { AppState, Follow, FollowRequest } from "./types";
+import { generateCode, generateId } from "./storage";
 
 const now = Date.now();
 const hour = 3600000;
@@ -54,6 +54,7 @@ export const seedState: AppState = {
       isPrivate: true, isCloseFriend: true, isFriend: true, selectedFriend: true,
       joinedAt: new Date(now - 30 * day).toISOString(), streak: 3,
       lastActiveDate: new Date().toISOString().slice(0, 10),
+      followerCount: 3, followingCount: 3,
     },
     {
       id: "maya", name: "Maya", handle: "@maya", email: "maya@cozy.world",
@@ -61,6 +62,7 @@ export const seedState: AppState = {
       isPrivate: true, isCloseFriend: true, isFriend: true, selectedFriend: true,
       joinedAt: new Date(now - 20 * day).toISOString(), streak: 5,
       lastActiveDate: new Date().toISOString().slice(0, 10),
+      followerCount: 2, followingCount: 2,
     },
     {
       id: "leo", name: "Leo", handle: "@leo", email: "leo@cozy.world",
@@ -68,18 +70,46 @@ export const seedState: AppState = {
       isPrivate: true, isCloseFriend: true, isFriend: true, selectedFriend: false,
       joinedAt: new Date(now - 15 * day).toISOString(), streak: 2,
       lastActiveDate: new Date().toISOString().slice(0, 10),
+      followerCount: 2, followingCount: 2,
     },
     {
       id: "sam", name: "Sam", handle: "@sam", email: "sam@cozy.world",
       avatar: "📷", bio: "Photographer · friend",
-      isPrivate: true, isCloseFriend: false, isFriend: true, selectedFriend: false,
+      isPrivate: false, isCloseFriend: false, isFriend: false, selectedFriend: false,
       joinedAt: new Date(now - 10 * day).toISOString(), streak: 1,
       lastActiveDate: new Date().toISOString().slice(0, 10),
+      followerCount: 1, followingCount: 0,
+    },
+    {
+      id: "zoe", name: "Zoe", handle: "@zoe", email: "zoe@cozy.world",
+      avatar: "🌸", bio: "Art lover & dreamer ✨",
+      isPrivate: false, isCloseFriend: false, isFriend: false, selectedFriend: false,
+      joinedAt: new Date(now - 5 * day).toISOString(), streak: 1,
+      lastActiveDate: new Date().toISOString().slice(0, 10),
+      followerCount: 0, followingCount: 0,
     },
   ],
   friendRequests: [
     { id: "fr1", fromId: "sam", toId: "me", status: "pending", createdAt: new Date(now - 2 * hour).toISOString() },
   ],
+  follows: [
+    // me follows maya, leo, sam
+    { id: generateId("flw"), followerId: "me", followingId: "maya", createdAt: new Date(now - 20 * day).toISOString() },
+    { id: generateId("flw"), followerId: "me", followingId: "leo", createdAt: new Date(now - 15 * day).toISOString() },
+    { id: generateId("flw"), followerId: "me", followingId: "sam", createdAt: new Date(now - 10 * day).toISOString() },
+    // maya and leo follow me back
+    { id: generateId("flw"), followerId: "maya", followingId: "me", createdAt: new Date(now - 19 * day).toISOString() },
+    { id: generateId("flw"), followerId: "leo", followingId: "me", createdAt: new Date(now - 14 * day).toISOString() },
+    // maya and leo follow each other
+    { id: generateId("flw"), followerId: "maya", followingId: "leo", createdAt: new Date(now - 12 * day).toISOString() },
+    { id: generateId("flw"), followerId: "leo", followingId: "maya", createdAt: new Date(now - 11 * day).toISOString() },
+    // sam follows me
+    { id: generateId("flw"), followerId: "sam", followingId: "me", createdAt: new Date(now - 9 * day).toISOString() },
+  ] as Follow[],
+  followRequests: [] as FollowRequest[],
+  blocks: [],
+  mutes: [],
+  messageRequests: [],
   posts: [
     {
       id: "p1", authorId: "maya",

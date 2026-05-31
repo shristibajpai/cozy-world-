@@ -10,7 +10,10 @@ import { Button } from "@/components/ui/Button";
 import { formatTime } from "@/lib/utils";
 
 export default function NotificationsPage() {
-  const { state, markNotificationRead, markAllNotificationsRead, respondFriendRequest, getUser } = useApp();
+  const {
+    state, markNotificationRead, markAllNotificationsRead,
+    respondFriendRequest, respondFollowRequest, getUser,
+  } = useApp();
 
   return (
     <AppShell>
@@ -30,6 +33,7 @@ export default function NotificationsPage() {
                     <p className="font-semibold text-sm">{n.title}</p>
                     <p className="text-xs text-[var(--color-text-muted)]">{n.body}</p>
                     <p className="mt-1 text-[10px] text-[var(--color-text-muted)]">{formatTime(n.createdAt)}</p>
+
                     {n.type === "friend-request" && !n.read && (
                       <div className="mt-2 flex gap-2">
                         <Button size="sm" onClick={(e) => {
@@ -46,7 +50,33 @@ export default function NotificationsPage() {
                         }}>Decline</Button>
                       </div>
                     )}
-                    {n.link && <Link href={n.link} className="mt-1 block text-xs text-[var(--color-accent)]">View →</Link>}
+
+                    {n.type === "follow-request" && !n.read && (
+                      <div className="mt-2 flex gap-2">
+                        <Button size="sm" onClick={(e) => {
+                          e.stopPropagation();
+                          const fr = state.followRequests.find((r) => r.fromId === n.fromUserId && r.status === "pending");
+                          if (fr) respondFollowRequest(fr.id, true);
+                          markNotificationRead(n.id);
+                        }}>Accept</Button>
+                        <Button size="sm" variant="secondary" onClick={(e) => {
+                          e.stopPropagation();
+                          const fr = state.followRequests.find((r) => r.fromId === n.fromUserId && r.status === "pending");
+                          if (fr) respondFollowRequest(fr.id, false);
+                          markNotificationRead(n.id);
+                        }}>Decline</Button>
+                      </div>
+                    )}
+
+                    {n.type === "follow" && n.fromUserId && (
+                      <Link href={`/profile/${n.fromUserId}`} className="mt-1 block text-xs text-[var(--color-accent)]">
+                        View profile →
+                      </Link>
+                    )}
+
+                    {n.link && n.type !== "follow" && n.type !== "follow-request" && (
+                      <Link href={n.link} className="mt-1 block text-xs text-[var(--color-accent)]">View →</Link>
+                    )}
                   </div>
                 </div>
               </Card>

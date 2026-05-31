@@ -72,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isCloseFriend: false, isFriend: false, selectedFriend: false,
       joinedAt: new Date().toISOString(), streak: 1,
       lastActiveDate: new Date().toISOString().slice(0, 10),
+      followerCount: 0, followingCount: 0,
     };
 
     saveState({

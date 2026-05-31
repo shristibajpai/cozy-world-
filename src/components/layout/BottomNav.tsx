@@ -8,8 +8,8 @@ import { useApp } from "@/context/AppProvider";
 
 const navItems = [
   { href: "/", label: "Home", icon: "🏠" },
+  { href: "/search", label: "Search", icon: "🔍" },
   { href: "/chat", label: "Chat", icon: "💬" },
-  { href: "/study", label: "Study", icon: "📚" },
   { href: "/games", label: "Games", icon: "🎮" },
   { href: "/profile", label: "Me", icon: "👤" },
 ];
